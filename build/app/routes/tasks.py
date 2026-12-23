@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from .. import logic
 from ..db import get_db, get_settings
 from ..deps import get_current_user, require_admin
+from ..photos import delete_photo_file
 from ..schemas import TaskActiveIn, TaskData
 from ..security import now_iso
 
@@ -158,3 +159,39 @@ def set_task_active(task_id: int, data: TaskActiveIn, admin: dict = Depends(requ
         logic.upsert_future_occurrences(db, spec, today, from_date=today)
         row = _get_task(db, task_id)
         return {"task": logic.task_to_dict(row, today)}
+
+
+@router.delete("/{task_id}")
+def delete_task(task_id: int, admin: dict = Depends(require_admin)):
+    with get_db() as db:
+        _get_task(db, task_id)
+        photo_rows = db.execute(
+            "SELECT p.filename FROM occurrence_photos p "
+            "JOIN occurrences o ON o.id = p.occurrence_id WHERE o.task_id = ?",
+            (task_id,),
+        ).fetchall()
+        occurrence_ids = [
+            row["id"]
+            for row in db.execute(
+                "SELECT id FROM occurrences WHERE task_id = ?", (task_id,)
+            ).fetchall()
+        ]
+        if occurrence_ids:
+            placeholders = ",".join("?" for _ in occurrence_ids)
+            db.execute(
+                f"UPDATE notifications SET occurrence_id = NULL "
+                f"WHERE occurrence_id IN ({placeholders})",
+                occurrence_ids,
+            )
+            db.execute(
+                f"DELETE FROM occurrence_photos WHERE occurrence_id IN ({placeholders})",
+                occurrence_ids,
+            )
+            db.execute(
+                f"DELETE FROM occurrences WHERE id IN ({placeholders})",
+                occurrence_ids,
+            )
+        db.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+    for row in photo_rows:
+        delete_photo_file(row["filename"])
+    return {"ok": True}

@@ -1,5 +1,5 @@
 // Vista de tareas (administradores): listado, creación/edición, archivo y vista previa de rotación
-import { get, post, put, errorMessage } from '../api.js';
+import { get, post, put, del, errorMessage } from '../api.js';
 import {
   icon, esc, avatarHtml, toast, openModal, confirmDialog, setButtonLoading,
   COLORS, TASK_EMOJIS, WEEKDAYS, safeColor, hexToRgba, relDayLabel, isoWeekday, fmtTime,
@@ -49,6 +49,7 @@ function taskCardHtml(task, ctx, archived = false) {
         ${archived
           ? `<button type="button" class="btn btn-soft btn-sm" data-restore-task="${task.id}">${icon('refresh', 'icon-sm')} Reactivar</button>`
           : `<button type="button" class="btn btn-ghost btn-sm" data-archive-task="${task.id}">${icon('archive', 'icon-sm')} Archivar</button>`}
+        <button type="button" class="btn btn-danger btn-sm" data-delete-task="${task.id}" title="Eliminar definitivamente">${icon('trash', 'icon-sm')} Eliminar</button>
       </div>
     </div>`;
 }
@@ -567,6 +568,28 @@ function bindOnce(viewEl, ctx) {
         toast('Tarea archivada');
         await reload(viewEl, ctx);
       } catch (err) { toast(errorMessage(err), 'error'); }
+      return;
+    }
+    const deleteBtn = event.target.closest('[data-delete-task]');
+    if (deleteBtn) {
+      const task = cache.find((t) => t.id === Number(deleteBtn.dataset.deleteTask));
+      if (!task) return;
+      const ok = await confirmDialog({
+        title: 'Eliminar tarea',
+        message: `¿Eliminar definitivamente <b>${esc(task.title)}</b>? Se borrarán también su historial, sus puntos y sus fotos. Esta acción no se puede deshacer.`,
+        confirmText: 'Eliminar',
+        danger: true,
+      });
+      if (!ok) return;
+      deleteBtn.disabled = true;
+      try {
+        await del(`/tasks/${task.id}`);
+        toast('Tarea eliminada', 'success');
+        await reload(viewEl, ctx);
+      } catch (err) {
+        toast(errorMessage(err), 'error', 5000);
+        deleteBtn.disabled = false;
+      }
       return;
     }
     const restoreBtn = event.target.closest('[data-restore-task]');
