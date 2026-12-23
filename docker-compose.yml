@@ -1,0 +1,27 @@
+services:
+  faena:
+    image: f1rul4yx/faena:latest
+    container_name: faena
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - PORT=3000
+      - TZ=Europe/Madrid
+      - DATABASE_PATH=/app/data/faena.db
+      - UPLOADS_DIR=/app/data/photos
+      - VAPID_SUBJECT=${VAPID_SUBJECT:-mailto:admin@faena.local}
+      - PUBLIC_URL=${PUBLIC_URL:-}
+      - NTFY_SERVER=${NTFY_SERVER:-}
+      - NTFY_TOPIC_PREFIX=${NTFY_TOPIC_PREFIX:-}
+      - COOKIE_SECURE=${COOKIE_SECURE:-auto}
+      - SCHEDULER_ENABLED=${SCHEDULER_ENABLED:-1}
+      - SCHEDULER_INTERVAL=${SCHEDULER_INTERVAL:-20}
+      - PHOTO_RETENTION_DAYS=${PHOTO_RETENTION_DAYS:-30}
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
