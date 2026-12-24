@@ -1,4 +1,4 @@
-"""Notificaciones: bandeja interna, Web Push (VAPID) y ntfy."""
+"""Notificaciones: bandeja interna y Web Push (VAPID)."""
 from __future__ import annotations
 
 import base64
@@ -6,8 +6,6 @@ import json
 import logging
 import sqlite3
 import uuid
-
-import requests
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from pywebpush import WebPushException, webpush
@@ -88,38 +86,6 @@ def deliver_push(db: sqlite3.Connection, user_id: int, payload: dict) -> list[di
     return results
 
 
-def ntfy_topic_for(user_row: sqlite3.Row | dict) -> str:
-    topic = (user_row["ntfy_topic"] or "").strip()
-    if not topic:
-        return ""
-    prefix = config.get_ntfy_topic_prefix()
-    return f"{prefix}-{topic}" if prefix else topic
-
-
-def deliver_ntfy(user_row: sqlite3.Row | dict, payload: dict) -> dict | None:
-    server = config.get_ntfy_server()
-    topic = ntfy_topic_for(user_row)
-    if not server or not topic:
-        return None
-    message: dict = {
-        "topic": topic,
-        "title": payload["title"],
-        "message": payload["body"],
-    }
-    public_url = config.get_public_url()
-    if public_url:
-        message["click"] = public_url + payload["url"]
-    try:
-        resp = requests.post(server, json=message, timeout=10)
-        if 200 <= resp.status_code < 300:
-            return {"ok": True}
-        log.warning("ntfy respondió %s: %s", resp.status_code, resp.text[:200])
-        return {"ok": False, "status": resp.status_code, "error": resp.text[:200]}
-    except Exception as exc:
-        log.warning("Error enviando a ntfy: %s", str(exc)[:200])
-        return {"ok": False, "error": str(exc)[:200]}
-
-
 def notify_user(
     db: sqlite3.Connection,
     user_id: int,
@@ -151,20 +117,16 @@ def notify_user(
 
     payload = {"title": title, "body": body, "url": url, "tag": f"{kind}-{dedupe_key}"}
     push_results = deliver_push(db, user_id, payload)
-    ntfy_result = deliver_ntfy(user, payload)
     log.info(
-        "Notificación #%s (%s) para usuario %s: push=%s ntfy=%s",
+        "Notificación #%s (%s) para usuario %s: push=%s",
         notification_id,
         kind,
         user_id,
         f"{sum(1 for r in push_results if r.get('ok'))}/{len(push_results)}",
-        "no configurado" if ntfy_result is None else ("ok" if ntfy_result.get("ok") else "error"),
     )
     return {
         "notification_id": notification_id,
         "push": push_results,
-        "ntfy": ntfy_result,
-        "ntfy_configured": bool(config.get_ntfy_server() and (user["ntfy_topic"] or "").strip()),
     }
 
 
@@ -178,4 +140,4 @@ def send_test(db: sqlite3.Connection, user_row: sqlite3.Row | dict) -> dict:
         "/#/ajustes",
         f"test-{uuid.uuid4().hex}",
     )
-    return result or {"notification_id": None, "push": [], "ntfy": None, "ntfy_configured": False}
+    return result or {"notification_id": None, "push": []}

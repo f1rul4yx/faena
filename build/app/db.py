@@ -18,7 +18,6 @@ CREATE TABLE IF NOT EXISTS users (
     color TEXT NOT NULL DEFAULT '#6366f1',
     emoji TEXT NOT NULL DEFAULT '',
     active INTEGER NOT NULL DEFAULT 1,
-    ntfy_topic TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 

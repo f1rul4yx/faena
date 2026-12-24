@@ -11,7 +11,6 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 USERNAME_RE = re.compile(r"^[a-z0-9_.-]{2,32}$")
-NTFY_RE = re.compile(r"^[A-Za-z0-9_-]{0,64}$")
 
 
 def _clean_time(value):
@@ -187,7 +186,6 @@ class ProfileUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=40)
     color: str | None = None
     emoji: str | None = None
-    ntfy_topic: str | None = None
 
     @field_validator("name", mode="before")
     @classmethod
@@ -209,16 +207,6 @@ class ProfileUpdate(BaseModel):
         if v is None:
             return None
         return v.strip()[:8]
-
-    @field_validator("ntfy_topic", mode="before")
-    @classmethod
-    def _ntfy(cls, v):
-        if v is None:
-            return None
-        v = str(v).strip()
-        if not NTFY_RE.match(v):
-            raise ValueError("El tema de ntfy solo puede tener letras, números, guiones y guiones bajos (máx. 64)")
-        return v
 
 
 # ---------------------------------------------------------------------------

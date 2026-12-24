@@ -19,7 +19,6 @@ def public_user(row: sqlite3.Row | dict, private: bool = False) -> dict:
     }
     if private:
         data["username"] = row["username"]
-        data["ntfy_topic"] = row["ntfy_topic"] or ""
     return data
 
 
@@ -37,7 +36,6 @@ def features_payload(db: sqlite3.Connection) -> dict:
     return {
         "push_enabled": True,
         "push_public_key": public_key,
-        "ntfy_enabled": bool(config.get_ntfy_server()),
         "max_photos_per_task": config.MAX_PHOTOS_PER_OCCURRENCE,
         "max_photo_bytes": config.MAX_PHOTO_BYTES,
         "photo_retention_days": config.photo_retention_days(),

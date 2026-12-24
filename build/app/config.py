@@ -54,18 +54,6 @@ def get_vapid_subject() -> str:
     return value or "mailto:admin@faena.local"
 
 
-def get_ntfy_server() -> str:
-    return os.environ.get("NTFY_SERVER", "").strip().rstrip("/")
-
-
-def get_ntfy_topic_prefix() -> str:
-    return os.environ.get("NTFY_TOPIC_PREFIX", "").strip().strip("-").lower()
-
-
-def get_public_url() -> str:
-    return os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
-
-
 def scheduler_enabled() -> bool:
     return os.environ.get("SCHEDULER_ENABLED", "1").strip().lower() not in ("0", "false", "no", "off")
 

@@ -135,7 +135,7 @@ def update_me(data: ProfileUpdate, user: dict = Depends(get_current_user)):
         fields = data.model_fields_set
         updates: list[str] = []
         values: list = []
-        for field in ("name", "color", "emoji", "ntfy_topic"):
+        for field in ("name", "color", "emoji"):
             if field in fields:
                 value = getattr(data, field)
                 if value is None:
