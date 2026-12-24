@@ -96,7 +96,7 @@ export function occurrenceItemHtml(occ, { showAssignee = true, dateLabel = null,
 
   let actions = '';
   if (occ.can_add_photo) {
-    actions += `<button type="button" class="icon-btn" data-action="add-photo" title="Añadir fotos de verificación" aria-label="Añadir fotos">${icon('camera')}</button>`;
+    actions += `<button type="button" class="icon-btn" data-action="add-photo" title="Hacer foto de verificación" aria-label="Hacer foto">${icon('camera')}</button>`;
   }
   if (occ.can_undo) {
     actions += `<button type="button" class="icon-btn" data-action="undo" title="Desmarcar" aria-label="Desmarcar">${icon('restore')}</button>`;
@@ -153,11 +153,11 @@ function openCompleteModal(occEl, ctx, onChanged) {
         <div class="field">
           <span class="field-label">Fotos de verificación (opcional)</span>
           <div class="photo-picker">
-            <button type="button" class="btn btn-soft" data-pick-photos>${icon('camera', 'icon-sm')} Añadir fotos</button>
-            <input type="file" accept="image/*" multiple class="hidden-input" data-photos-input>
+            <button type="button" class="btn btn-soft" data-pick-photos>${icon('camera', 'icon-sm')} Hacer fotos</button>
+            <input type="file" accept="image/*" capture="environment" class="hidden-input" data-photos-input>
           </div>
           <div class="photo-preview" data-photo-preview></div>
-          <p class="field-hint">Hasta ${maxPhotos} fotos (JPG, PNG o WebP). Se comprimen automáticamente al subirlas.${retentionDays > 0 ? ` Se borran solas a los ${retentionDays} días.` : ''}</p>
+          <p class="field-hint">Hasta ${maxPhotos} fotos (JPG, PNG o WebP). Pulsa «Hacer fotos» otra vez para añadir más. Se comprimen automáticamente al subirlas.${retentionDays > 0 ? ` Se borran solas a los ${retentionDays} días.` : ''}</p>
         </div>
       </div>`,
     foot: `<button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button>
@@ -250,7 +250,7 @@ function pickAndUploadPhotos(occId, ctx, onChanged) {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = 'image/*';
-  input.multiple = true;
+  input.setAttribute('capture', 'environment');
   input.className = 'hidden-input';
   input.addEventListener('cancel', () => input.remove());
   document.body.appendChild(input);
