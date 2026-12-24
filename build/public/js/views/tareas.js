@@ -229,7 +229,7 @@ function openTaskForm(task, ctx, onSaved) {
             <input class="input" id="tf-reminder2" name="reminder_time_2" type="time" value="${esc(initial.reminder_time_2)}">
           </div>
         </div>
-        <span class="field-hint">Se avisa a la persona asignada ese día (push/ntfy) a la hora local de la casa. Déjalo vacío para no recibir avisos.</span>
+        <span class="field-hint">Se avisa a la persona asignada ese día por Web Push a la hora local de la casa. Déjalo vacío para no recibir avisos.</span>
       </div>
 
       <div class="field">

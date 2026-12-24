@@ -24,7 +24,6 @@ function emojiSuggest(selected) {
 function buildHtml(ctx, subscribedHere) {
   const me = ctx.state.user;
   const household = ctx.state.household;
-  const features = ctx.state.features || {};
   const isAdmin = me.role === 'admin';
   const pushCount = ctx.state.push_count || 0;
   const pushSupportedNow = pushSupported();
@@ -35,9 +34,9 @@ function buildHtml(ctx, subscribedHere) {
 
   let pushHint = '';
   if (!pushSupportedNow) {
-    pushHint = 'Este navegador no permite notificaciones Web Push. Puedes usar ntfy como alternativa.';
+    pushHint = 'Este navegador no permite notificaciones Web Push. Las notificaciones seguirán guardándose en la campana de la app.';
   } else if (!isSecure) {
-    pushHint = 'Las notificaciones Web Push necesitan HTTPS (o localhost). Si estás entrando por una IP local sin HTTPS, usa ntfy.';
+    pushHint = 'Las notificaciones Web Push necesitan HTTPS (o localhost). Las notificaciones seguirán guardándose en la campana de la app.';
   } else if (iosNeedsInstall) {
     pushHint = 'En iPhone/iPad: pulsa Compartir → «Añadir a pantalla de inicio», abre la app desde ese icono y activa aquí las notificaciones.';
   } else if (pushCount > 0) {
@@ -88,12 +87,6 @@ function buildHtml(ctx, subscribedHere) {
               </div>
             </div>
           </div>
-          ${features.ntfy_enabled ? `
-          <div class="field">
-            <label class="field-label" for="pf-ntfy">Tu tema de ntfy <span class="muted" style="font-weight:400">(opcional)</span></label>
-            <input class="input" id="pf-ntfy" name="ntfy_topic" maxlength="64" value="${esc(me.ntfy_topic || '')}" placeholder="ej.: ana-casa-7x2" autocapitalize="none" spellcheck="false">
-            <span class="field-hint">Suscríbete a ese tema en la app de ntfy (servidor configurado por el administrador) y recibirás ahí los avisos. Usa un nombre difícil de adivinar.</span>
-          </div>` : ''}
           <p class="field-error hidden" id="profile-error"></p>
           <div><button type="submit" class="btn btn-primary" id="profile-save">Guardar perfil</button></div>
         </form>
@@ -111,15 +104,6 @@ function buildHtml(ctx, subscribedHere) {
             </div>
             <div class="row wrap">${maybeButton}
               <button type="button" class="btn btn-ghost btn-sm" id="notif-test">${icon('send', 'icon-sm')} Probar notificación</button>
-            </div>
-          </div>
-          <div class="feature-row">
-            <span class="feature-icon">${icon('send')}</span>
-            <div class="grow">
-              <div class="strong">ntfy</div>
-              <div class="field-hint" style="margin-top:2px">${features.ntfy_enabled
-                ? `Disponible en este servidor${me.ntfy_topic ? ` · tu tema: <code>${esc(me.ntfy_topic)}</code>` : ' · configura tu tema en «Mi perfil»'}`
-                : 'No configurado en el servidor. El administrador puede activarlo definiendo NTFY_SERVER.'}</div>
             </div>
           </div>
           <div class="feature-row">
@@ -202,7 +186,6 @@ function buildHtml(ctx, subscribedHere) {
 
 function bind(viewEl, ctx) {
   const me = ctx.state.user;
-  const features = ctx.state.features || {};
 
   // --- Perfil ---
   const profileForm = viewEl.querySelector('#profile-form');
@@ -246,10 +229,6 @@ function bind(viewEl, ctx) {
         color: renderedColor || safeColor(me.color),
         emoji: emojiInput.value.trim(),
       };
-      if (features.ntfy_enabled) {
-        const ntfyInput = viewEl.querySelector('#pf-ntfy');
-        payload.ntfy_topic = ntfyInput ? ntfyInput.value.trim() : '';
-      }
       btn.disabled = true;
       try {
         const data = await patch('/auth/me', payload);
@@ -290,20 +269,12 @@ function bind(viewEl, ctx) {
         const res = await post('/notifications/test', {});
         const push = res.push || [];
         const pushOk = push.filter((x) => x.ok).length;
-        const parts = [];
-        if (push.length) parts.push(`Web Push: ${pushOk}/${push.length} dispositivo${push.length === 1 ? '' : 's'}`);
-        if (res.ntfy_configured) {
-          if (res.ntfy) parts.push(`ntfy: ${res.ntfy.ok ? 'enviado' : 'error'}`);
-          else parts.push('ntfy: falta tu tema en el perfil');
-        }
-        const anyExternal = push.length > 0 || Boolean(res.ntfy && res.ntfy.ok);
-        if (!parts.length) {
-          toast('Prueba creada solo en la bandeja de la app: activa Web Push o configura ntfy para recibirla fuera.', '', 5500);
+        if (!push.length) {
+          toast('Prueba creada solo en la bandeja de la app: activa Web Push en este dispositivo para recibirla fuera.', '', 5500);
         } else {
-          const okAny = pushOk > 0 || Boolean(res.ntfy && res.ntfy.ok);
-          toast(`Prueba enviada · ${parts.join(' · ')}`, okAny ? 'success' : 'error', 5000);
+          const label = `Web Push: ${pushOk}/${push.length} dispositivo${push.length === 1 ? '' : 's'}`;
+          toast(`Prueba enviada · ${label}`, pushOk > 0 ? 'success' : 'error', 5000);
         }
-        void anyExternal;
         await ctx.refreshSession();
       } catch (err) {
         toast(errorMessage(err), 'error', 5000);
