@@ -1,6 +1,7 @@
 """Rutas de fotos de verificación: subir, servir y eliminar."""
 from __future__ import annotations
 
+import logging
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -13,6 +14,7 @@ from ..photos import PhotoError, delete_photo_file, process_photo, safe_original
 from ..security import now_iso
 
 router = APIRouter(tags=["photos"])
+log = logging.getLogger("faena.photos")
 
 
 @router.post("/occurrences/{occurrence_id}/photos", status_code=201)
@@ -92,7 +94,14 @@ def upload_photos(
         except Exception:
             for filename in saved_files:
                 delete_photo_file(filename)
-            raise
+            log.exception("No se pudieron guardar las fotos de la ocurrencia %s", occurrence_id)
+            raise HTTPException(
+                status_code=500,
+                detail=(
+                    "No se pudieron guardar las fotos en el servidor. "
+                    "Comprueba el espacio libre y los permisos de UPLOADS_DIR."
+                ),
+            )
         view = logic.fetch_occurrence_view(db, occurrence_id, user, today, tz)
         return {"occurrence": view}
 

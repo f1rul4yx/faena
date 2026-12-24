@@ -53,6 +53,98 @@ function photoImgHtml(photo, title) {
 }
 
 // ---------------------------------------------------------------------------
+// Preparación de fotos en el navegador (redimensionar y convertir a JPEG)
+// ---------------------------------------------------------------------------
+const PHOTO_MAX_DIMENSION = 1920;
+const PHOTO_JPEG_QUALITY = 0.82;
+
+function isProbablyImageFile(file) {
+  if (file.type && file.type.startsWith('image/')) return true;
+  return /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(file.name || '');
+}
+
+async function loadImageSource(file) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      return await createImageBitmap(file, { imageOrientation: 'from-image' });
+    } catch (err) {
+      return await createImageBitmap(file);
+    }
+  }
+  return await new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Imagen no válida')); };
+    img.src = url;
+  });
+}
+
+async function compressImageFile(file) {
+  const source = await loadImageSource(file);
+  try {
+    const width = source.width || source.naturalWidth || 0;
+    const height = source.height || source.naturalHeight || 0;
+    if (!width || !height) throw new Error('Imagen vacía');
+    const scale = Math.min(1, PHOTO_MAX_DIMENSION / Math.max(width, height));
+    const outWidth = Math.max(1, Math.round(width * scale));
+    const outHeight = Math.max(1, Math.round(height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = outWidth;
+    canvas.height = outHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('No se pudo preparar la imagen');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, outWidth, outHeight);
+    ctx.drawImage(source, 0, 0, outWidth, outHeight);
+    const blob = await new Promise((resolve) => {
+      try {
+        canvas.toBlob(resolve, 'image/jpeg', PHOTO_JPEG_QUALITY);
+      } catch (err) {
+        resolve(null);
+      }
+    });
+    if (!blob) throw new Error('No se pudo convertir la imagen');
+    return blob;
+  } finally {
+    if (source && typeof source.close === 'function') {
+      try { source.close(); } catch (err) { /* nada */ }
+    }
+  }
+}
+
+async function preparePhotoForUpload(file, maxBytes) {
+  const originalName = file.name || 'foto.jpg';
+  let blob;
+  let name = originalName;
+  try {
+    blob = await compressImageFile(file);
+    name = `${originalName.replace(/\.[^.]+$/, '') || 'foto'}.jpg`;
+  } catch (err) {
+    // Si el navegador no puede decodificarla (p. ej. un formato exótico),
+    // dejamos que el servidor lo intente siempre que respete el tamaño máximo.
+    if (!isProbablyImageFile(file) || file.size > maxBytes) {
+      throw new Error(`No se pudo preparar «${originalName}». Usa una imagen JPG, PNG o WebP válida.`);
+    }
+    blob = file;
+  }
+  const maxMb = Math.round(maxBytes / (1024 * 1024));
+  if (blob.size > maxBytes) {
+    throw new Error(`«${name}» supera el tamaño máximo de ${maxMb} MB incluso después de comprimirla.`);
+  }
+  return { blob, name };
+}
+
+async function prepareUploadFormData(files, maxBytes) {
+  const fd = new FormData();
+  for (const file of files) {
+    const prepared = await preparePhotoForUpload(file, maxBytes);
+    fd.append('files', prepared.blob, prepared.name);
+  }
+  return fd;
+}
+
+// ---------------------------------------------------------------------------
 // Elemento de tarea
 // ---------------------------------------------------------------------------
 export function occurrenceItemHtml(occ, { showAssignee = true, dateLabel = null, compact = false } = {}) {
@@ -136,6 +228,8 @@ function openCompleteModal(occEl, ctx, onChanged) {
   const retentionDays = Number(ctx.state.features?.photo_retention_days ?? 30);
   let files = [];
   let urls = [];
+  let completed = false;
+  let finished = false;
 
   const modal = openModal({
     title: 'Completar tarea',
@@ -165,6 +259,7 @@ function openCompleteModal(occEl, ctx, onChanged) {
     onClose: () => {
       urls.forEach((u) => URL.revokeObjectURL(u));
       urls = [];
+      if (completed && !finished) Promise.resolve(onChanged()).catch(() => {});
     },
   });
 
@@ -187,8 +282,7 @@ function openCompleteModal(occEl, ctx, onChanged) {
     let added = 0;
     for (const file of picked) {
       if (files.length >= maxPhotos) { toast(`Máximo ${maxPhotos} fotos por tarea`, 'error'); break; }
-      if (!file.type.startsWith('image/')) { toast(`«${file.name}» no es una imagen`, 'error'); continue; }
-      if (file.size > maxBytes) { toast(`«${file.name}» supera el tamaño máximo`, 'error'); continue; }
+      if (!isProbablyImageFile(file)) { toast(`«${file.name}» no es una imagen`, 'error'); continue; }
       files.push(file);
       urls.push(URL.createObjectURL(file));
       added += 1;
@@ -210,28 +304,34 @@ function openCompleteModal(occEl, ctx, onChanged) {
     if (okBtn.disabled) return;
     setButtonLoading(okBtn, true, files.length ? 'Subiendo…' : 'Guardando…');
     try {
-      const note = modal.$('#complete-note').value.trim();
-      const res = await post(`/occurrences/${occId}/complete`, { note });
-      let photoError = '';
+      let res = null;
+      if (!completed) {
+        const note = modal.$('#complete-note').value.trim();
+        res = await post(`/occurrences/${occId}/complete`, { note });
+        completed = true;
+      }
       let uploaded = 0;
       if (files.length) {
-        const fd = new FormData();
-        files.forEach((f) => fd.append('files', f, f.name));
         try {
+          const fd = await prepareUploadFormData(files, maxBytes);
           await upload(`/occurrences/${occId}/photos`, fd);
           uploaded = files.length;
         } catch (err) {
-          photoError = errorMessage(err);
+          toast(`Tarea completada, pero no se pudieron subir las fotos: ${errorMessage(err)}`, 'error', 7000);
+          setButtonLoading(okBtn, false);
+          okBtn.innerHTML = `${icon('refresh', 'icon-sm')} Reintentar fotos`;
+          return;
         }
       }
-      const pts = res.occurrence.points_awarded;
-      if (photoError) {
-        toast(`Tarea completada, pero no se pudieron subir las fotos: ${photoError}`, 'error', 6000);
-      } else {
+      if (res) {
+        const pts = res.occurrence.points_awarded;
         const ptsMsg = pts > 0 ? ` +${pts} pts` : '';
         const photoMsg = uploaded ? ` · ${uploaded} foto${uploaded > 1 ? 's' : ''}` : '';
         toast(`¡Hecha!${ptsMsg}${photoMsg}`, 'success');
+      } else if (uploaded) {
+        toast(`Fotos subidas (${uploaded})`, 'success');
       }
+      finished = true;
       modal.close();
       await onChanged();
     } catch (err) {
@@ -261,20 +361,18 @@ function pickAndUploadPhotos(occId, ctx, onChanged) {
     const accepted = [];
     for (const file of picked) {
       if (accepted.length >= maxPhotos) { toast(`Máximo ${maxPhotos} fotos por tarea`, 'error'); break; }
-      if (!file.type.startsWith('image/')) { toast(`«${file.name}» no es una imagen`, 'error'); continue; }
-      if (file.size > maxBytes) { toast(`«${file.name}» supera el tamaño máximo`, 'error'); continue; }
+      if (!isProbablyImageFile(file)) { toast(`«${file.name}» no es una imagen`, 'error'); continue; }
       accepted.push(file);
     }
     if (!accepted.length) return;
-    const fd = new FormData();
-    accepted.forEach((f) => fd.append('files', f, f.name));
-    toast(accepted.length > 1 ? `Subiendo ${accepted.length} fotos…` : 'Subiendo foto…', '', 1800);
+    toast(accepted.length > 1 ? `Preparando ${accepted.length} fotos…` : 'Preparando foto…', '', 1800);
     try {
+      const fd = await prepareUploadFormData(accepted, maxBytes);
       await upload(`/occurrences/${occId}/photos`, fd);
       toast(accepted.length > 1 ? 'Fotos añadidas' : 'Foto añadida', 'success');
       await onChanged();
     } catch (err) {
-      toast(errorMessage(err), 'error');
+      toast(errorMessage(err), 'error', 6000);
     }
   });
   input.click();

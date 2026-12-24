@@ -28,6 +28,25 @@ export function errorMessage(err) {
   return (err && err.message) || 'No se pudo conectar con el servidor';
 }
 
+function statusMessage(status) {
+  const messages = {
+    400: 'Solicitud no válida',
+    401: 'No has iniciado sesión',
+    403: 'No tienes permiso para hacer esto',
+    404: 'Recurso no encontrado',
+    409: 'La operación entra en conflicto con el estado actual',
+    413: 'El archivo o la foto es demasiado grande para el servidor',
+    415: 'Formato de archivo no admitido',
+    422: 'Los datos enviados no son válidos',
+    429: 'Demasiadas peticiones. Espera un momento e inténtalo de nuevo',
+    500: 'Error interno del servidor. Revisa los registros del contenedor',
+    502: 'El servidor no está disponible en este momento',
+    503: 'Servicio no disponible en este momento',
+    504: 'El servidor tardó demasiado en responder',
+  };
+  return messages[status] || `Error ${status}`;
+}
+
 async function handleResponse(res, silent401) {
   const text = await res.text();
   let data = null;
@@ -35,9 +54,14 @@ async function handleResponse(res, silent401) {
     try { data = JSON.parse(text); } catch { data = text; }
   }
   if (!res.ok) {
-    const detail = data && typeof data === 'object' && 'detail' in data
-      ? data.detail
-      : (data || `Error ${res.status}`);
+    let detail;
+    if (data && typeof data === 'object' && 'detail' in data) {
+      detail = data.detail;
+    } else if (typeof data === 'string' && data.trim() && data.trim().length <= 200 && !/^<!doctype|^<html/i.test(data.trim())) {
+      detail = data.trim();
+    } else {
+      detail = statusMessage(res.status);
+    }
     if (res.status === 401 && !silent401 && unauthorizedHandler) unauthorizedHandler(detail);
     throw new ApiError(res.status, detail);
   }
